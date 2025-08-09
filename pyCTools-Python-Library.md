@@ -49,7 +49,7 @@ print(rb.hex())
 - Raises `FileNotFoundError` if DLLs are missing.
 - Raises `RuntimeError` or `HardwareRNGError` on operation failure.
 
-## See Also
+# See Also
 - [Python Examples](Python_Examples.md)
 - [C Source Files](C_Source_Files.md)
 - [DLL Discovery](DLL_Discovery.md)
