@@ -37,7 +37,7 @@ If the DLL is not found, a `FileNotFoundError` is raised with a list of attempte
 - If you get DLL not found errors, check that the correct DLLs exist in the expected `dist/{arch}` folders.
 - Ensure you are using the correct Python architecture (x64 or x86) for the DLLs present.
 
-## See Also
+# See Also
 - [Compiler Helper Tool](https://github.com/DefinetlyNotAI/PyCTools/wiki/Compiler-Helper-Tool)
 - [pyCTools Python Library](https://github.com/DefinetlyNotAI/PyCTools/wiki/pyCTools-Python-Library)
 
