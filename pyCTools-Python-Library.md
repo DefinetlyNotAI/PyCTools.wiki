@@ -50,7 +50,6 @@ print(rb.hex())
 - Raises `RuntimeError` or `HardwareRNGError` on operation failure.
 
 # See Also
-- [Python Examples](Python_Examples.md)
-- [C Source Files](C_Source_Files.md)
-- [DLL Discovery](DLL_Discovery.md)
+- [Python Examples](https://github.com/DefinetlyNotAI/PyCTools/wiki/Python-Examples)
+- [DLL Discovery](https://github.com/DefinetlyNotAI/PyCTools/wiki/DLL-Discovery)
 
