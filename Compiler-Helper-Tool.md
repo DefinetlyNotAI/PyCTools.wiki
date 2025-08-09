@@ -28,5 +28,5 @@ The project includes a PowerShell script (`tool/compilerHelper.ps1`) to automate
 - The script requires the Visual Studio C++ build tools to be installed.
 
 ## See Also
-- [DLL Discovery](DLL_Discovery.md)
+- [DLL Discovery](https://github.com/DefinetlyNotAI/PyCTools/wiki/DLL-Discovery)
 
