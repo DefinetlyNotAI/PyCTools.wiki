@@ -2,6 +2,8 @@
 
 The `/dev/urandom/` of Windows.
 
+---
+
 <details>
 <summary>Outdated documentation for v1.0.0 - hRng.c</summary>
 
@@ -20,6 +22,8 @@ Implements a hardware random number generator using the RDRAND instruction (if s
 - Used by `pyCTools.hwrng`.
 </details>
 
+---
+
 ## Overview
 
 The Hardware Random Number Generator (hRng) is a high-security random number generation library designed for Windows systems. It provides cryptographically secure random numbers by combining multiple entropy sources with hardware-based random number generation when available.
@@ -29,29 +33,34 @@ The Hardware Random Number Generator (hRng) is a high-security random number gen
 - Hardware-accelerated random number generation using Intel RDRAND instruction (when available)
 - Multiple entropy sources for enhanced security:
   - CPU-specific entropy (RDTSC, CPUID)
-  - System performance metrics (timing, memory usage, disk I/O)
-  - Audio data from microphone
+  - System performance metrics (timing, memory usage)
+  - Process memory information
+  - Disk space statistics
+  - Network adapter and TCP statistics
   - Battery and power status information
-  - Network statistics
-- Secure entropy mixing using SHA-256
-- Thread-safe operation
-- Self-testing capabilities
-- Fallback mechanisms when primary sources fail
-- Multiple security levels with extended entropy gathering
+- Secure entropy mixing using SHA-256 via Windows BCrypt API
+- Thread-safe operation with proper synchronization
+- Configurable complexity levels for enhanced security
+- Fallback mechanisms when hardware RNG is unavailable
 
 ## API Reference
 
-### Basic Functions
-
-#### `int has_rdrand()`
+### `int test_rng_available(void)`
 Detects if the CPU supports the RDRAND instruction.
 
 **Returns:**
 - `1` if RDRAND is supported
 - `0` if RDRAND is not supported
 
-#### `int read_hwrng(unsigned char* buffer, const int size)`
-Fills a buffer with random data using hardware RNG (RDRAND) with retry logic.
+### `int test_threading_available(void)`
+Checks if threading primitives are initialized.
+
+**Returns:**
+- `1` if threading primitives are initialized
+- `0` otherwise
+
+### `int maxrng(unsigned char* buffer, const int size)`
+The primary RNG function that combines multiple entropy sources with basic complexity.
 
 **Parameters:**
 - `buffer`: Pointer to the buffer to fill with random bytes
@@ -61,8 +70,19 @@ Fills a buffer with random data using hardware RNG (RDRAND) with retry logic.
 - `1` on success
 - `0` on failure
 
-#### `int MaxRNG(unsigned char* buffer, const int size)`
-The primary RNG function that combines multiple entropy sources.
+### `void maxrng_init(void)`
+Initializes threading primitives for thread-safe operation.
+This function must be called before using the thread-safe RNG functions.
+
+If not called, the thread-safe RNG functions will not work correctly (crashing with invalid pointer errors).
+
+> `test_threading_available` will always return `0` if this function has not been called.
+
+**Returns:**
+- None
+
+### `int maxrng_threadsafe(unsigned char* buffer, const int size)`
+Thread-safe wrapper for the RNG function.
 
 **Parameters:**
 - `buffer`: Pointer to the buffer to fill with random bytes
@@ -72,42 +92,24 @@ The primary RNG function that combines multiple entropy sources.
 - `1` on success
 - `0` on failure
 
-#### `int MaxRNG_ThreadSafe(unsigned char* buffer, const int size)`
-Thread-safe wrapper for MaxRNG.
+### `int maxrng_ultra(unsigned char* buffer, const int size, int complexity)`
+Enhanced random number generation with configurable complexity level.
 
 **Parameters:**
 - `buffer`: Pointer to the buffer to fill with random bytes
 - `size`: Number of bytes to generate
+- `complexity`: Level of entropy gathering intensity (1-10):
+  - Higher values increase the number of entropy gathering rounds
+  - Values are automatically clamped between 1 and 10
 
 **Returns:**
 - `1` on success
 - `0` on failure
-
-### Advanced Functions
-
-#### `int MaxRNG_Extended(unsigned char* buffer, const int size, const int intensive_level)`
-Enhanced random number generation with configurable intensity level.
-
-**Parameters:**
-- `buffer`: Pointer to the buffer to fill with random bytes
-- `size`: Number of bytes to generate
-- `intensive_level`: Level of entropy gathering intensity (1-5):
-  - `1`: Standard MaxRNG operation
-  - `2`: Additional CPU jitter entropy
-  - `3+`: Maximum entropy gathering from all available sources
-
-**Returns:**
-- `1` on success
-- `0` on failure
-
-#### `int RNG_SelfTest(void)`
-Self-diagnostic function to verify RNG functionality.
-
-**Returns:**
-- `1` if all tests pass
-- `0` if any test fails
 
 ## Usage Examples
+
+> [!IMPORTANT]
+> The following examples have not been tested in `C` - but the DLL worked in `Python` so minor tweaks should fix any issues in the provided examples.
 
 ### Basic Usage
 
@@ -117,7 +119,7 @@ Self-diagnostic function to verify RNG functionality.
 
 // Import the DLL functions
 typedef int (*MaxRNG_Func)(unsigned char*, int);
-typedef int (*RNG_SelfTest_Func)(void);
+typedef int (*RngAvailable_Func)(void);
 
 int main() {
     // Load the DLL
@@ -128,25 +130,21 @@ int main() {
     }
     
     // Get function pointers
-    MaxRNG_Func MaxRNG = (MaxRNG_Func)GetProcAddress(hRngDll, "MaxRNG");
-    RNG_SelfTest_Func RNG_SelfTest = (RNG_SelfTest_Func)GetProcAddress(hRngDll, "RNG_SelfTest");
+    MaxRNG_Func rng = (MaxRNG_Func)GetProcAddress(hRngDll, "maxrng");
+    RngAvailable_Func rngAvailable = (RngAvailable_Func)GetProcAddress(hRngDll, "test_rng_available");
     
-    if (!MaxRNG || !RNG_SelfTest) {
+    if (!rng || !rngAvailable) {
         printf("Failed to get function addresses\n");
         FreeLibrary(hRngDll);
         return 1;
     }
     
-    // Run self-test
-    if (!RNG_SelfTest()) {
-        printf("RNG self-test failed\n");
-        FreeLibrary(hRngDll);
-        return 1;
-    }
+    // Check if hardware RNG is available
+    printf("Hardware RNG available: %s\n", rngAvailable() ? "Yes" : "No");
     
     // Generate random bytes
     unsigned char buffer[32] = {0};
-    if (MaxRNG(buffer, sizeof(buffer))) {
+    if (rng(buffer, sizeof(buffer))) {
         printf("Random bytes generated successfully:\n");
         for (int i = 0; i < sizeof(buffer); i++) {
             printf("%02X ", buffer[i]);
@@ -167,14 +165,15 @@ int main() {
 #include <windows.h>
 #include <stdio.h>
 
-// Import the DLL function
-typedef int (*MaxRNG_ThreadSafe_Func)(unsigned char*, int);
+// Import the DLL functions
+typedef void (*Init_Func)(void);
+typedef int (*ThreadSafe_RNG_Func)(unsigned char*, int);
 
 DWORD WINAPI ThreadFunc(LPVOID lpParam) {
-    MaxRNG_ThreadSafe_Func MaxRNG_ThreadSafe = (MaxRNG_ThreadSafe_Func)lpParam;
+    ThreadSafe_RNG_Func rng = (ThreadSafe_RNG_Func)lpParam;
     
     unsigned char buffer[16] = {0};
-    int result = MaxRNG_ThreadSafe(buffer, sizeof(buffer));
+    int result = rng(buffer, sizeof(buffer));
     
     // Print thread ID and result
     printf("Thread %lu: %s\n", GetCurrentThreadId(), 
@@ -190,20 +189,24 @@ int main() {
         return 1;
     }
     
-    MaxRNG_ThreadSafe_Func MaxRNG_ThreadSafe = 
-        (MaxRNG_ThreadSafe_Func)GetProcAddress(hRngDll, "MaxRNG_ThreadSafe");
+    Init_Func init = (Init_Func)GetProcAddress(hRngDll, "maxrng_init");
+    ThreadSafe_RNG_Func threadSafeRng = 
+        (ThreadSafe_RNG_Func)GetProcAddress(hRngDll, "maxrng_threadsafe");
     
-    if (!MaxRNG_ThreadSafe) {
-        printf("Failed to get function address\n");
+    if (!init || !threadSafeRng) {
+        printf("Failed to get function addresses\n");
         FreeLibrary(hRngDll);
         return 1;
     }
+    
+    // Initialize threading primitives
+    init();
     
     // Create multiple threads to test thread safety
     HANDLE threads[5];
     for (int i = 0; i < 5; i++) {
         threads[i] = CreateThread(NULL, 0, ThreadFunc, 
-                                 (LPVOID)MaxRNG_ThreadSafe, 0, NULL);
+                                 (LPVOID)threadSafeRng, 0, NULL);
     }
     
     // Wait for all threads to complete
@@ -218,14 +221,14 @@ int main() {
 }
 ```
 
-### Using MaxRNG_Extended for Maximum Security
+### Using Ultra Mode for Maximum Security
 
 ```c
 #include <stdio.h>
 #include <windows.h>
 
 // Import the DLL function
-typedef int (*MaxRNG_Extended_Func)(unsigned char*, int, int);
+typedef int (*MaxRNG_Ultra_Func)(unsigned char*, int, int);
 
 int main() {
     HMODULE hRngDll = LoadLibrary("hRng.dll");
@@ -234,20 +237,20 @@ int main() {
         return 1;
     }
     
-    MaxRNG_Extended_Func MaxRNG_Extended = 
-        (MaxRNG_Extended_Func)GetProcAddress(hRngDll, "MaxRNG_Extended");
+    MaxRNG_Ultra_Func ultraRng = 
+        (MaxRNG_Ultra_Func)GetProcAddress(hRngDll, "maxrng_ultra");
     
-    if (!MaxRNG_Extended) {
+    if (!ultraRng) {
         printf("Failed to get function address\n");
         FreeLibrary(hRngDll);
         return 1;
     }
     
-    // Generate high-security random bytes (intensity level 5)
+    // Generate high-security random bytes (complexity level 10)
     unsigned char buffer[64] = {0};
     printf("Generating high-entropy random bytes...\n");
     
-    if (MaxRNG_Extended(buffer, sizeof(buffer), 5)) {
+    if (ultraRng(buffer, sizeof(buffer), 10)) {
         printf("Random bytes generated successfully:\n");
         for (int i = 0; i < sizeof(buffer); i++) {
             printf("%02X ", buffer[i]);
@@ -270,44 +273,49 @@ The library collects entropy from multiple sources:
 
 1. **Hardware RNG (RDRAND)**
    - Uses Intel's RDRAND instruction when available
-   - Implements retry logic for reliability
+   - Implements retry logic for reliability (up to 10 retries)
 
 2. **CPU-specific Sources**
    - RDTSC (Read Time-Stamp Counter)
    - CPUID information
 
 3. **System Performance Metrics**
-   - Process memory information
-   - CPU timing information
-   - Disk I/O statistics
-   - High-precision performance counters
+   - Process memory information via GetProcessMemoryInfo
+   - High-precision performance counters via QueryPerformanceCounter
 
-4. **Audio Data**
-   - Samples microphone input
-   - Falls back to timing data if no microphone is available
+4. **Storage Information**
+   - Disk free space statistics via GetDiskFreeSpaceEx
 
-5. **Battery/Power Information**
-   - Battery state and charge levels
-   - Power status information
+5. **Audio Timing**
+   - Timing-based entropy collection with sleep intervals
+   - Used as a fallback entropy source
 
-6. **Network Statistics**
-   - TCP/IP statistics
-   - Network adapter information
+6. **Battery/Power Information**
+   - System power status via GetSystemPowerStatus
+
+7. **Network Statistics**
+   - TCP statistics via GetTcpStatistics
+   - Network adapter information via GetAdaptersInfo
 
 ### Entropy Mixing
 
-All entropy sources are securely combined using SHA-256 through the Windows BCrypt API to ensure:
+All entropy sources are securely combined using SHA-256 through the Windows BCrypt API:
 
-- Uniform distribution of random bits
-- High entropy density
-- Protection against predictability attacks
+- Multiple rounds of hashing based on the complexity parameter
+- Secure handling of hash state between rounds
+- Proper cleanup of cryptographic resources
+
+### Thread Safety
+
+- Uses Windows critical sections for thread synchronization
+- Initialization of threading primitives via maxrng_init()
+- Thread-safe API via maxrng_threadsafe()
 
 ### Security Considerations
 
-- The library securely zeroes memory containing sensitive data using SecureZeroMemory
-- Multiple fallback mechanisms ensure reliability when primary entropy sources fail
-- Thread synchronization protects against race conditions in multi-threaded environments
-- Self-test functionality verifies proper operation before use
+- Multiple fallback mechanisms ensure reliability when hardware RNG is unavailable
+- Complexity parameter allows for trading off performance vs. security
+- Clean error handling with proper resource cleanup
 
 ## Building and Integration
 
@@ -316,20 +324,20 @@ All entropy sources are securely combined using SHA-256 through the Windows BCry
 - Windows operating system (Windows 7 or later)
 - Visual Studio or compatible C compiler
 - Required Windows libraries:
-  - winmm.lib
   - bcrypt.lib
+  - winmm.lib
   - iphlpapi.lib
   - psapi.lib
-  - powrprof.lib
 
 ### Linking with Your Application
 
-When compiling your application, make sure to include the appropriate header file and link against the hRng.dll library.
-
-#### Static Linking
+When compiling your application, make sure to link against the required libraries:
 
 ```c
-#pragma comment(lib, "hRng.lib")
+#pragma comment(lib, "bcrypt.lib")
+#pragma comment(lib, "winmm.lib")
+#pragma comment(lib, "iphlpapi.lib")
+#pragma comment(lib, "psapi.lib")
 ```
 
 #### Dynamic Loading
