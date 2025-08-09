@@ -27,6 +27,6 @@ The project includes a PowerShell script (`tool/compilerHelper.ps1`) to automate
 - If Visual Studio is not detected, you will be prompted to enter the path manually.
 - The script requires the Visual Studio C++ build tools to be installed.
 
-## See Also
+# See Also
 - [DLL Discovery](https://github.com/DefinetlyNotAI/PyCTools/wiki/DLL-Discovery)
 
