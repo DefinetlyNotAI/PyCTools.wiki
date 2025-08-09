@@ -28,6 +28,5 @@ The project includes a PowerShell script (`tool/compilerHelper.ps1`) to automate
 - The script requires the Visual Studio C++ build tools to be installed.
 
 ## See Also
-- [C Source Files](C_Source_Files.md)
 - [DLL Discovery](DLL_Discovery.md)
 
