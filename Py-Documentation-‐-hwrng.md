@@ -4,6 +4,11 @@
 
 The `hwrng` module provides a Python interface to hardware-based random number generation capabilities through the `MaxRNG` class. This class wraps a native C library that accesses CPU hardware random number generation features (like Intel's RDRAND instruction) to produce high-quality random data with superior entropy compared to software-based PRNGs.
 
+> [!NOTE]
+> Check out the custom tests created/run [here](https://github.com/DefinetlyNotAI/PyCTools/tree/main/example/rng_tests)!
+>
+> TLDR: As close as pure randomness as possible with 10 million bytes of data, you can run the tests yourself!
+
 ---
 
 <details>
