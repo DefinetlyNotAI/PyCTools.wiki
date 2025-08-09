@@ -1,0 +1,312 @@
+# Process Inspection (processInspect) Module
+
+The `processInspect` module provides comprehensive process and system metrics collection capabilities through the `ProcessMetrics` class. This class interfaces with a native DLL to collect detailed metrics about Windows processes with minimal performance overhead, offering insights beyond what's available through standard Python libraries.
+
+## ProcessMetrics Class
+
+### Class Description
+`ProcessMetrics` is a wrapper class that interfaces with the native `processInspect` DLL to collect various system and process metrics on Windows systems. It supports both instant snapshots and time-span measurements for comprehensive performance analysis.
+
+### Initialization
+```python
+metrics = ProcessMetrics()
+```
+
+When instantiating the class, it:
+- Loads the appropriate DLL using the `load_dll` helper function:
+  - Determines system architecture (x86/x64) automatically
+  - Searches for the appropriate DLL in the standard distribution paths
+  - Configures the loader to use `ctypes.CDLL` for this module's functions
+- Sets up ctypes function prototypes and return types for type safety:
+  - Defines appropriate argument types for all DLL functions
+  - Defines appropriate return types for all DLL functions
+
+### Constants
+
+The class provides constants for selecting which metrics to collect:
+
+| Constant               | Value | Description                                 |
+|------------------------|-------|---------------------------------------------|
+| `METRIC_WORKING_SET`   | 0x01  | Memory currently in RAM (working set)       |
+| `METRIC_PRIVATE_BYTES` | 0x02  | Memory exclusively allocated to the process |
+| `METRIC_PAGEFILE`      | 0x04  | Memory usage in the pagefile                |
+| `METRIC_HANDLES`       | 0x08  | Number of handles open by the process       |
+| `METRIC_THREADS`       | 0x10  | Number of threads in the process            |
+| `METRIC_CPU_USAGE`     | 0x20  | CPU usage percentage                        |
+| `METRIC_IO`            | 0x40  | I/O statistics (reads, writes)              |
+| `METRIC_NET`           | 0x80  | Network statistics                          |
+
+These constants can be combined using bitwise OR (`|`) to select multiple metrics:
+
+```python
+# Select both CPU usage and working set metrics
+metrics_flags = ProcessMetrics.METRIC_CPU_USAGE | ProcessMetrics.METRIC_WORKING_SET
+```
+
+## Methods
+
+### `_json_call(func, pid: int, metrics: int, _buffer_size: int = 4096) -> dict`
+
+Internal helper method that calls a DLL function that returns JSON data in a buffer, parses it, and returns it as a Python dictionary.
+
+**Parameters:**
+- `func` (callable): DLL function to call, which fills a buffer with JSON
+- `pid` (int): Process ID to query
+- `metrics` (int): Bitmask of metrics flags to request
+- `_buffer_size` (int): Size of the buffer to hold JSON data (default 4096 bytes)
+
+> It is ill-advised to use the `_buffer_size` parameter unless you know what you are doing, as it can lead to unexpected behavior if the buffer is too small or too big.
+
+**Returns:**
+- `dict`: Parsed JSON metrics
+
+**Raises:**
+- `RuntimeError`: If the DLL function call returns failure
+
+**Implementation Details:**
+- Creates a string buffer of specified size (4KB default)
+- Calls the provided DLL function with pid, metrics flags, buffer pointer, and buffer size
+- Checks for successful return value
+- Decodes the buffer content from UTF-8 to a string
+- Parses the JSON string into a Python dictionary
+- Returns the parsed dictionary or raises an exception on failure
+
+### `start_session(pid: int, metrics: int) -> bool`
+
+Starts a metrics collection session for a specific process.
+
+**Parameters:**
+- `pid` (int): Process ID to monitor
+- `metrics` (int): Bitmask of metrics to collect, using class constants
+
+**Returns:**
+- `bool`: `True` if session started successfully, `False` otherwise
+
+**Implementation Details:**
+- Directly calls the native DLL's `start_metrics_collection` function
+- Returns a boolean indicating success or failure
+- Does not raise exceptions for failure, allowing for graceful handling by caller
+
+**Example:**
+```python
+pm = ProcessMetrics()
+success = pm.start_session(
+    1234,  # PID to monitor
+    ProcessMetrics.METRIC_CPU_USAGE | ProcessMetrics.METRIC_WORKING_SET
+)
+```
+
+### `end_session(pid: int, metrics: int) -> dict`
+
+Ends a previously started metrics collection session and retrieves results.
+
+**Parameters:**
+- `pid` (int): Process ID of the session to end
+- `metrics` (int): Bitmask of metrics to retrieve
+
+**Returns:**
+- `dict`: Metrics collected during the session, parsed from JSON
+
+**Raises:**
+- `RuntimeError`: If metric collection fails
+
+**Implementation Details:**
+- Uses the internal `_json_call` helper to call the `end_metrics_collection` DLL function
+- Provides a detailed exception if the operation fails
+
+**Example:**
+```python
+pm = ProcessMetrics()
+# Start session first
+pm.start_session(1234, ProcessMetrics.METRIC_CPU_USAGE | ProcessMetrics.METRIC_WORKING_SET)
+# ... do some work ...
+# End session and get results
+results = pm.end_session(1234, ProcessMetrics.METRIC_CPU_USAGE | ProcessMetrics.METRIC_WORKING_SET)
+```
+
+### `get_snapshot(pid: int, metrics: int) -> dict`
+
+Retrieves an instant snapshot of metrics for a process without starting a session.
+
+**Parameters:**
+- `pid` (int): Process ID to query
+- `metrics` (int): Bitmask of metrics to retrieve
+
+**Returns:**
+- `dict`: Current metrics snapshot, parsed from JSON
+
+**Raises:**
+- `RuntimeError`: If metric collection fails
+
+**Implementation Details:**
+- Uses the internal `_json_call` helper to call the `get_metrics_json` DLL function
+- Provides a detailed exception if the operation fails
+
+**Example:**
+```python
+pm = ProcessMetrics()
+snapshot = pm.get_snapshot(
+    1234,  # PID to monitor
+    ProcessMetrics.METRIC_CPU_USAGE | 
+    ProcessMetrics.METRIC_WORKING_SET | 
+    ProcessMetrics.METRIC_HANDLES
+)
+```
+
+### Return Value Structure
+
+All methods that return metrics provide a dictionary with the following structure (keys present depend on requested metrics):
+
+```json
+{
+  "pid": 1234,                    // Process ID
+  "name": "example.exe",          // Process name
+  "timestamp": 1629384756,        // Unix timestamp
+  "duration": 5.23,               // Duration in seconds (for session metrics)
+  "cpu_usage": {                  // If METRIC_CPU_USAGE requested
+    "percent": 14.5,              // CPU usage percentage
+    "kernel_time": 0.234,         // Time spent in kernel mode (seconds)
+    "user_time": 1.456            // Time spent in user mode (seconds)
+  },
+  "memory": {                     // Memory metrics
+    "working_set": 123456789,     // If METRIC_WORKING_SET requested (bytes)
+    "private_bytes": 98765432,    // If METRIC_PRIVATE_BYTES requested (bytes)
+    "pagefile": 45678912          // If METRIC_PAGEFILE requested (bytes)
+  },
+  "handles": 345,                 // If METRIC_HANDLES requested
+  "threads": 12,                  // If METRIC_THREADS requested
+  "io": {                         // If METRIC_IO requested
+    "reads": 1234,                // Number of read operations
+    "writes": 5678,               // Number of write operations
+    "bytes_read": 12345678,       // Total bytes read
+    "bytes_written": 87654321     // Total bytes written
+  },
+  "network": {                    // If METRIC_NET requested
+    "bytes_sent": 123456,         // Total bytes sent
+    "bytes_received": 654321      // Total bytes received
+  }
+}
+```
+
+### Error Handling
+
+The class implements robust error handling:
+
+- **Buffer Allocation**: Creates appropriately sized buffers for JSON responses
+- **Return Value Checking**: Verifies all DLL function calls succeed
+- **Exception Handling**: Raises descriptive RuntimeError with process ID on failure
+- **JSON Parsing**: Safely decodes and parses JSON data from the native DLL
+
+## Usage Best Practices
+
+### Selecting the Right Method
+
+- **For a single point-in-time measurement:**
+  ```python
+  snapshot = metrics.get_snapshot(pid, metrics_flags)
+  ```
+
+- **For measuring performance over time:**
+  ```python
+  metrics.start_session(pid, metrics_flags)
+  # ... time passes ...
+  results = metrics.end_session(pid, metrics_flags)
+  ```
+
+### Efficient Metric Collection
+
+Combine only the metrics you need to minimize overhead:
+
+```python
+# Only collect CPU and memory metrics
+flags = ProcessMetrics.METRIC_CPU_USAGE | ProcessMetrics.METRIC_WORKING_SET
+```
+
+> [!TIP]
+> Some metrics cannot be collected in snapshot mode (e.g., `METRIC_CPU_USAGE`).
+> 
+> While other metrics can give false readings in snapshot mode (e.g., `METRIC_IO`)
+> 
+> So make sure to decide flag usage properly and based on your needs - This will help you avoid unnecessary overhead and ensure accurate readings.
+
+### Error Handling
+
+Always handle potential errors:
+
+```python
+try:
+    results = metrics.get_snapshot(pid, metrics_flags)
+except (RuntimeError, FileNotFoundError) as e:
+    print(f"Error collecting metrics: {e}")
+```
+
+## Performance Monitoring Example
+
+### Monitoring a Single Process via function
+```python
+import time
+from pyCTools import ProcessMetrics
+
+def monitor_process(pid, duration_seconds=60, interval_seconds=5):
+    metrics = ProcessMetrics()
+    flags = (ProcessMetrics.METRIC_CPU_USAGE | 
+             ProcessMetrics.METRIC_WORKING_SET | 
+             ProcessMetrics.METRIC_PRIVATE_BYTES)
+    
+    end_time = time.time() + duration_seconds
+    
+    while time.time() < end_time:
+        try:
+            snapshot = metrics.get_snapshot(pid, flags)
+            print(f"CPU: {snapshot['cpu_usage']['percent']}%, "
+                  f"Memory: {snapshot['memory']['working_set'] / (1024*1024):.2f} MB")
+        except Exception as e:
+            print(f"Error: {e}")
+        
+        time.sleep(interval_seconds)
+```
+
+### Monitoring the Current Process with both session and snapshot
+```python
+import os
+import sys
+
+# Assuming the pyCTools module is available in the same directory
+from pyCTools import ProcessMetrics
+
+metrics = ProcessMetrics()
+pid = os.getpid()  # Replace with your actual target PID
+flags = (
+        ProcessMetrics.METRIC_WORKING_SET |
+        ProcessMetrics.METRIC_PRIVATE_BYTES |
+        ProcessMetrics.METRIC_CPU_USAGE |
+        ProcessMetrics.METRIC_IO |
+        ProcessMetrics.METRIC_THREADS |
+        ProcessMetrics.METRIC_HANDLES
+)
+
+# Start session
+if metrics.start_session(pid, flags):
+    # Simulate some work to collect metrics
+    # Time await without work
+    import time
+    time.sleep(5)
+
+    for i in range(3):
+        # Simulate resource intensive work
+        _ = [x ** 2 for x in range(10**6)]
+
+    # End session and get metrics delta
+    result = metrics.end_session(pid, flags)
+    print("Delta Metrics:", result)
+else:
+    print("Failed to start metrics session.")
+
+# Or get a snapshot instead
+try:
+    # Some values will be unreliable if it's a snapshot, example CPU usage
+    snapshot = metrics.get_snapshot(pid, flags)
+    print("Instant Snapshot:", snapshot)
+except RuntimeError as e:
+    print("Error:", str(e))
+```
