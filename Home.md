@@ -52,7 +52,7 @@ Where `{arch}` is `x64` or `x86`.
 
 If the DLL is not found, a `FileNotFoundError` is raised with a list of attempted locations.
 
-> Starting from `v2.0.0` the function can handle custom directory search paths, or a direct DLL path
+> Starting from `v0.2.0-beta` the function can handle custom directory search paths, or a direct DLL path
 
 ## When Do You Need to Rebuild?
 - If you change any C source file, rerun the [PowerShell build script](https://github.com/DefinetlyNotAI/PyCTools/blob/main/tool/compilerHelper.ps1) to update the DLLs.
