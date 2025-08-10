@@ -21,6 +21,11 @@ This wiki serves as the official documentation hub. Whether you're a C developer
 
 # DLL Discovery and `dist/` Directory
 
+> [!IMPORTANT]
+> Starting from `v0.2.0-beta` the script now purely checks `dist/` inside the `pyCTools` directory!
+>
+> In short ignore everything on the bottom
+
 ## DLL Output Structure
 
 Compiled DLLs are placed in the `dist/` directory, organized by architecture:
