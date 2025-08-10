@@ -12,7 +12,7 @@ The `hwrng` module provides a Python interface to hardware-based random number g
 ---
 
 <details>
-<summary>Outdated documentation for v1.0.0 - hwrng.py</summary>
+<summary>Outdated documentation for v0.1.0-beta - hwrng.py</summary>
 
 ## hwrng.py
 
