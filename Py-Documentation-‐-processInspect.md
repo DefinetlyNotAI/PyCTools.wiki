@@ -45,32 +45,6 @@ metrics_flags = ProcessMetrics.METRIC_CPU_USAGE | ProcessMetrics.METRIC_WORKING_
 
 ## Methods
 
-### `_json_call(func, pid: int, metrics: int, _buffer_size: int = 4096) -> dict`
-
-Internal helper method that calls a DLL function that returns JSON data in a buffer, parses it, and returns it as a Python dictionary.
-
-**Parameters:**
-- `func` (callable): DLL function to call, which fills a buffer with JSON
-- `pid` (int): Process ID to query
-- `metrics` (int): Bitmask of metrics flags to request
-- `_buffer_size` (int): Size of the buffer to hold JSON data (default 4096 bytes)
-
-> It is ill-advised to use the `_buffer_size` parameter unless you know what you are doing, as it can lead to unexpected behavior if the buffer is too small or too big.
-
-**Returns:**
-- `dict`: Parsed JSON metrics
-
-**Raises:**
-- `RuntimeError`: If the DLL function call returns failure
-
-**Implementation Details:**
-- Creates a string buffer of specified size (4KB default)
-- Calls the provided DLL function with pid, metrics flags, buffer pointer, and buffer size
-- Checks for successful return value
-- Decodes the buffer content from UTF-8 to a string
-- Parses the JSON string into a Python dictionary
-- Returns the parsed dictionary or raises an exception on failure
-
 ### `start_session(pid: int, metrics: int) -> bool`
 
 Starts a metrics collection session for a specific process.
@@ -152,6 +126,47 @@ snapshot = pm.get_snapshot(
     ProcessMetrics.METRIC_HANDLES
 )
 ```
+
+
+<details>
+<summary>Internal Method</summary>
+
+### `_json_call(func, pid: int, metrics: int, _buffer_size: int = 4096) -> dict`
+<p>Internal helper method that calls a DLL function returning JSON data in a buffer, parses it, and returns it as a Python dictionary.</p>
+
+<h4>Parameters:</h4>
+<ul>
+  <li><code>func</code> (<em>callable</em>): DLL function to call, which fills a buffer with JSON.</li>
+  <li><code>pid</code> (<em>int</em>): Process ID to query.</li>
+  <li><code>metrics</code> (<em>int</em>): Bitmask of metrics flags to request.</li>
+  <li><code>_buffer_size</code> (<em>int</em>): Size of the buffer for JSON data (<strong>default:</strong> 4096 bytes).</li>
+</ul>
+
+<blockquote>
+  It is strongly discouraged to modify the <code>_buffer_size</code> unless necessary, as an incorrect size can cause data truncation or wasted memory.
+</blockquote>
+
+<h4>Returns:</h4>
+<ul>
+  <li><code>dict</code>: Parsed JSON metrics.</li>
+</ul>
+
+<h4>Raises:</h4>
+<ul>
+  <li><code>RuntimeError</code>: If the DLL function call fails.</li>
+</ul>
+
+<h4>Implementation Details:</h4>
+<ul>
+  <li>Allocates a UTF-8 string buffer of the given size (default: 4KB).</li>
+  <li>Invokes the DLL function with <code>pid</code>, metrics flags, buffer pointer, and buffer size.</li>
+  <li>Checks the return value for success.</li>
+  <li>Decodes the buffer content from UTF-8.</li>
+  <li>Parses the JSON string into a Python dictionary.</li>
+  <li>Returns the dictionary on success; raises an error on failure.</li>
+</ul>
+
+</details>
 
 ### Return Value Structure
 
