@@ -55,10 +55,31 @@ Both `hwrng` and `processInspect` automatically search for the correct DLL based
 
 > If the DLL is not found, a `FileNotFoundError` is raised.
 
-## When Do You Need to Rebuild?
-- If you change any C source file, rerun the [PowerShell build script](https://github.com/DefinetlyNotAI/PyCTools/blob/main/tool/compilerHelper.ps1) to update the DLLs.
-- If you move the project, ensure the `bin/` folder remains in a location discoverable by the Python wrappers.
-  - By default the Powershell script ensures to put the `bin` file in the discoverable area.
+## Building the DLLs 
+
+1. Open **PowerShell** and run:
+   ```powershell
+   cd ./tool/
+   compilerHelper.ps1
+   ```
+   
+2. Choose the `.c` source files you want to compile.
+
+3. The script will compile for **both x86 and x64** architectures, placing the output in:
+   - `pyCTools/bin/x86` (32-bit builds)
+   - `pyCTools/bin/x64` (64-bit builds)
+
+> [!IMPORTANT]
+> The build process uses `cl.exe` from the **MSVC toolchain** in Visual Studio, so make sure it’s installed and available in your PATH.
+    
+> [!NOTE]
+> - Each compiled source produces **four files per architecture**: `.dll`, `.exp`, `.lib`, and `.obj`.
+>
+> - Only the `.dll` is needed by the Python library.
+> 
+> - DLL filenames include an architecture suffix:
+>
+>   - Example: `hRng_x86.dll`, `hRng_x64.dll`.
 
 ## Troubleshooting
 - If you get DLL not found errors, check that the correct DLLs exist in the expected `bin/{arch}` folders.
