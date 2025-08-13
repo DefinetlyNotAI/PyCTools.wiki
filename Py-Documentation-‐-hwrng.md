@@ -277,6 +277,9 @@ The class handles all memory allocation and deallocation for the buffer used to 
 
 This is a comprehensive script that can be used to fully test `hwrng` properly
 
+<details>
+<summary>Code example</summary>
+
 ```python
 """
 Comprehensive example demonstrating all features of MaxRNG from the pyCTools module.
@@ -698,6 +701,8 @@ if __name__ == "__main__":
         print(f"\n❌ Unhandled exception: {err}")
         print("Demonstration terminated.")
 ```
+
+</details>
 
 ## Testing robustness of `maxrng`
 
