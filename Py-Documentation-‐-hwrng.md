@@ -4,35 +4,7 @@
 
 The `hwrng` module provides a Python interface to hardware-based random number generation capabilities through the `MaxRNG` class. This class wraps a native C library that accesses CPU hardware random number generation features (like Intel's RDRAND instruction) to produce high-quality random data with superior entropy compared to software-based PRNGs.
 
-> [!NOTE]
-> Check out the custom tests created/run [here](https://github.com/DefinetlyNotAI/PyCTools/tree/main/example/rng_tests)!
->
-> TLDR: As close as pure randomness as possible with 10 million bytes of data, you can run the tests yourself!
-
 ---
-
-<details>
-<summary>Outdated documentation for v0.1.0-beta - hwrng.py</summary>
-
-## hwrng.py
-
-> This is not comprehensive at all
-
-### Features
-- Get cryptographically secure random bytes from hardware RNG (RDRAND).
-- Raises `HardwareRNGError` if not supported or DLL missing.
-
-### Usage
-```python
-from pyCTools.hwrng import get_hardware_random_bytes
-rb = get_hardware_random_bytes(32)
-print(rb.hex())
-```
-
-</details>
-
----
-
 
 ## MaxRNG Class
 
@@ -298,3 +270,229 @@ The class handles all memory allocation and deallocation for the buffer used to 
    data1 = rng.maxrng(32)
    data2 = rng.maxrng(64)
    ```
+
+# Proper Examples and tests
+
+## Example script
+
+This is a comprehensive script that can be used to fully test `hwrng` properly
+
+
+
+## Testing robustness of `maxrng`
+
+> [!NOTE]
+> Do note that this code will generate a bin file called `rng_output.bin`
+
+<details>
+<summary>Code used to get the results</summary>
+
+```python
+import math
+import os
+import threading
+
+from tqdm import tqdm
+
+from pyCTools import MaxRNG
+
+
+def shannon_entropy(data: bytes):
+    if not data:
+        return None
+    freq = {}
+    for b in data:
+        freq[b] = freq.get(b, 0) + 1
+    entropy = 0.0
+    length = len(data)
+    for count in freq.values():
+        p = count / length
+        entropy -= p * math.log2(p)
+    print(f"Shannon Entropy:")
+    print(f"    {entropy:.4f} bits per byte")
+    return None
+
+
+def frequency_test(data: bytes):
+    zeros = sum(bin(b).count("0") for b in data)
+    ones = sum(bin(b).count("1") for b in data)
+    print("Frequency test:")
+    print(f"    Total bits: {len(data) * 8}")
+    print(f"    Zeros: {zeros}")
+    print(f"    Ones: {ones}")
+
+
+def runs_test(data: bytes):
+    bits = ''.join(f'{b:08b}' for b in data)
+    runs = 1
+    prev_bit = bits[0]
+
+    run_lengths = []
+    current_run_length = 1
+
+    for bit in bits[1:]:
+        if bit == prev_bit:
+            current_run_length += 1
+        else:
+            run_lengths.append(current_run_length)
+            current_run_length = 1
+            runs += 1
+        prev_bit = bit
+    run_lengths.append(current_run_length)
+
+    avg_run_length = sum(run_lengths) / len(run_lengths)
+    max_run_length = max(run_lengths)
+    min_run_length = min(run_lengths)
+
+    print("Runs test:")
+    print(f"    Runs: {runs}")
+    print(f"    Avg run length: {avg_run_length:.2f}")
+    print(f"    Max run length: {max_run_length}")
+    print(f"    Min run length: {min_run_length}")
+
+
+def autocorrelation_test(data: bytes, lag=1):
+    bits = ''.join(f'{b:08b}' for b in data)
+    n = len(bits)
+    matches = 0
+    for i in range(n - lag):
+        if bits[i] == bits[i + lag]:
+            matches += 1
+    autocorr = matches / (n - lag)
+    print(f"Autocorrelation test (lag={lag}):")
+    print(f"    Autocorrelation: {autocorr:.4f} (expected ~0.5)")
+
+
+def bit_position_frequency(data: bytes):
+    print("Bit position frequency test:")
+    counts = [0] * 8  # count of set bits per position
+    total_bytes = len(data)
+
+    for b in data:
+        for i in range(8):
+            if b & (1 << i):
+                counts[i] += 1
+
+    for i, c in enumerate(counts):
+        freq = c / total_bytes
+        print(f"    Bit position {i}: set bit frequency = {freq:.4f} (expected ~0.5)")
+
+
+def main():
+    print("-" * 40)
+    print("Starting RNG tests...")
+    print("-" * 40 + "\n")
+    filename = "rng_output.bin"
+    with open(filename, "rb") as f:
+        data = f.read()
+
+    print(f"Read {len(data)} bytes from {filename}\n")
+
+    print("-" * 40)
+    shannon_entropy(data)
+    print("-" * 40)
+    frequency_test(data)
+    print("-" * 40)
+    runs_test(data)
+    print("-" * 40)
+    autocorrelation_test(data, lag=1)
+    print("-" * 40)
+    autocorrelation_test(data, lag=8)
+    print("-" * 40)
+    bit_position_frequency(data)
+    print("-" * 40)
+    print("\nAll tests completed.")
+
+
+def worker(rng_, size, index, results):
+    try:
+        data = rng_.maxrng_threadsafe(size)
+        results[index] = data
+    except RuntimeError as e:
+        results[index] = e
+
+
+def save_random_samples(total_bytes=10_000_000, chunk_size=1024):
+    bytes_generated = 0
+
+    with open("rng_output.bin", "wb") as f, tqdm(total=total_bytes, unit="B", unit_scale=True,
+                                                 desc="Saving random samples") as pbar:
+        while bytes_generated < total_bytes:
+            num_cores = os.cpu_count() or 1
+            num_threads_ = min(num_cores, (total_bytes - bytes_generated + chunk_size - 1) // chunk_size)
+
+            results = [None] * num_threads_
+            threads_ = []
+            for i_ in range(num_threads_):
+                size = min(chunk_size, total_bytes - bytes_generated - i_ * chunk_size)
+                t_ = threading.Thread(target=worker, args=(size, i_, results))
+                threads_.append(t_)
+                t_.start()
+            for t_ in threads_:
+                t_.join()
+            for i_, result_ in enumerate(results):
+                if isinstance(result_, Exception):
+                    raise result_
+                f.write(result_)
+                bytes_generated += len(result_)
+                pbar.update(len(result_))
+    print(f"Saved {bytes_generated} bytes to rng_output.bin")
+
+
+if __name__ == "__main__":
+    # Initialize the MaxRNG instance
+    rng = MaxRNG()
+    rng.dll.maxrng_init()
+
+    # Create the bin file example for sample
+    save_random_samples()
+    print("Random samples saved to rng_output.bin")
+
+    # Run the tests directly
+    main()
+```
+
+</details>
+
+The results mentioned here show how strong and random maxrng is, you can test the results yourself using the above code with your own generation. The binary file that produced the below result can be found [here](https://github.com/DefinetlyNotAI/PyCTools/blob/08f2e8f31d485bce279f017f716ac260d2f5eb4e/example/rng_tests/rng_output.bin) {commit:[08f2e8f](https://github.com/DefinetlyNotAI/PyCTools/commit/08f2e8f31d485bce279f017f716ac260d2f5eb4e)}
+
+```text
+PS > python .\rng_test.py
+----------------------------------------
+Starting RNG tests...
+----------------------------------------
+
+Read 10000000 bytes from rng_output.bin
+
+----------------------------------------
+Shannon Entropy:
+    8.0000 bits per byte
+----------------------------------------
+Frequency test:
+    Total bits: 80000000
+    Zeros: 40073282
+    Ones: 40009833
+----------------------------------------
+Runs test:
+    Runs: 40001087
+    Avg run length: 2.00
+    Max run length: 27
+    Min run length: 1
+----------------------------------------
+Autocorrelation test (lag=1):
+    Autocorrelation: 0.5000 (expected ~0.5)
+----------------------------------------
+Autocorrelation test (lag=8):
+    Autocorrelation: 0.5000 (expected ~0.5)
+----------------------------------------
+Bit position frequency test:
+    Bit position 0: set bit frequency = 0.4999 (expected ~0.5)
+    Bit position 1: set bit frequency = 0.5001 (expected ~0.5)
+    Bit position 2: set bit frequency = 0.5002 (expected ~0.5)
+    Bit position 3: set bit frequency = 0.5002 (expected ~0.5)
+    Bit position 4: set bit frequency = 0.5001 (expected ~0.5)
+    Bit position 5: set bit frequency = 0.5002 (expected ~0.5)
+    Bit position 6: set bit frequency = 0.5000 (expected ~0.5)
+    Bit position 7: set bit frequency = 0.5002 (expected ~0.5)
+----------------------------------------
+```
